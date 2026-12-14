@@ -1,0 +1,1381 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FinanzaPro — Gestión Personal y Sistema de Apartados</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js para gráficos financieros -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons para iconografía moderna -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            emerald: '#10b981',
+                            indigo: '#4f46e5',
+                            coral: '#f43f5e',
+                            slate: '#f8fafc'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+        /* Animación suave para barras de progreso */
+        .progress-bar-fill {
+            transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        /* Scrollbar personalizado limpio */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col">
+
+    <!-- Contenedor de Notificaciones Toast (Reemplazo de alert) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-3 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Modal de Confirmación Personalizado (Reemplazo de confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 transform transition-all">
+            <div class="flex items-center gap-3 mb-4">
+                <div id="confirm-icon-bg" class="p-3 rounded-xl bg-rose-100 text-rose-600">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+                <h3 id="confirm-title" class="text-lg font-bold text-slate-800">Confirmar acción</h3>
+            </div>
+            <p id="confirm-message" class="text-slate-600 text-sm mb-6 leading-relaxed">¿Estás seguro de realizar esta acción?</p>
+            <div class="flex justify-end gap-3">
+                <button id="confirm-cancel-btn" class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+                    Cancelar
+                </button>
+                <button id="confirm-ok-btn" class="px-4 py-2.5 rounded-xl text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 shadow-sm transition">
+                    Confirmar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Operación en Apartado (Abonar / Retirar) -->
+    <div id="pocket-action-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
+            <div class="flex justify-between items-center mb-4">
+                <div class="flex items-center gap-3">
+                    <div id="pocket-modal-icon" class="p-2.5 rounded-xl bg-indigo-100 text-indigo-600">
+                        <i data-lucide="piggy-bank" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h3 id="pocket-modal-title" class="text-lg font-bold text-slate-800">Abonar a Apartado</h3>
+                        <p id="pocket-modal-subtitle" class="text-xs text-slate-500">Nombre de la meta</p>
+                    </div>
+                </div>
+                <button onclick="closePocketModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="bg-slate-50 p-3.5 rounded-xl mb-4 border border-slate-200/70 flex justify-between items-center text-sm">
+                <span id="pocket-modal-balance-label" class="text-slate-600">Saldo disponible para apartar:</span>
+                <span id="pocket-modal-balance-value" class="font-bold text-slate-900">$0.00</span>
+            </div>
+
+            <form id="pocket-action-form" class="space-y-4">
+                <input type="hidden" id="pocket-action-id">
+                <input type="hidden" id="pocket-action-type">
+                
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Monto ($)</label>
+                    <div class="relative">
+                        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">$</span>
+                        <input type="number" id="pocket-action-amount" step="0.01" min="0.01" required placeholder="0.00"
+                            class="w-full pl-8 pr-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-800 font-semibold">
+                    </div>
+                    <div class="flex gap-2 mt-2" id="quick-amounts-container">
+                        <!-- Botones rápidos generados por JS -->
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-3 pt-2">
+                    <button type="button" onclick="closePocketModal()" class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+                        Cancelar
+                    </button>
+                    <button type="submit" id="pocket-action-submit" class="px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition">
+                        Confirmar Movimiento
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Barra de Navegación Superior -->
+    <header class="bg-white border-b border-slate-200/80 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-indigo-600 flex items-center justify-center text-white shadow-md">
+                    <i data-lucide="wallet" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-none">Finanza<span class="text-emerald-600">Pro</span></h1>
+                    <p class="text-xs text-slate-500 hidden sm:block mt-0.5">Control de gastos y sistema inteligente de apartados</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button onclick="loadDemoDataPrompt()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/60 transition" title="Cargar datos de demostración">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    <span class="hidden md:inline">Cargar Ejemplo</span>
+                </button>
+                <button onclick="resetSystemPrompt()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200/60 transition" title="Borrar todos los datos">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                    <span class="hidden md:inline">Reiniciar</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenido Principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+
+        <!-- 1. PANEL DE RESUMEN (KPIs SUPERIORES) -->
+        <section aria-label="Resumen Financiero">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+                
+                <!-- Tarjeta 1: Saldo Total -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70 relative overflow-hidden">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Patrimonio Total</p>
+                            <h2 id="kpi-total-balance" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1.5 tracking-tight">$0.00</h2>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-slate-100 text-slate-700">
+                            <i data-lucide="landmark" class="w-5 h-5"></i>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-3 flex items-center gap-1">
+                        <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
+                        Disponible + Total Apartado
+                    </p>
+                </div>
+
+                <!-- Tarjeta 2: Saldo Disponible -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-emerald-200/80 relative overflow-hidden">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Saldo Disponible</p>
+                            <h2 id="kpi-available-balance" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1.5 tracking-tight">$0.00</h2>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
+                            <i data-lucide="banknote" class="w-5 h-5"></i>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-3">Libre para gastar o asignar a metas</p>
+                </div>
+
+                <!-- Tarjeta 3: Total Apartado -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-indigo-200/80 relative overflow-hidden">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-indigo-700">Total Apartado</p>
+                            <h2 id="kpi-pocket-balance" class="text-2xl sm:text-3xl font-extrabold text-indigo-600 mt-1.5 tracking-tight">$0.00</h2>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-indigo-50 text-indigo-600">
+                            <i data-lucide="piggy-bank" class="w-5 h-5"></i>
+                        </div>
+                    </div>
+                    <p id="kpi-pocket-count" class="text-xs text-slate-500 mt-3">0 metas de ahorro activas</p>
+                </div>
+
+                <!-- Tarjeta 4: Flujo del Mes (Ingresos vs Gastos) -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between">
+                    <div class="flex justify-between items-center mb-2">
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Balance del Mes</p>
+                        <span id="kpi-month-label" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 capitalize">Mes Actual</span>
+                    </div>
+                    <div class="space-y-2 mt-1">
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="flex items-center gap-1.5 text-slate-600 font-medium">
+                                <i data-lucide="arrow-up-circle" class="w-4 h-4 text-emerald-500"></i> Ingresos
+                            </span>
+                            <span id="kpi-month-income" class="font-bold text-emerald-600">+$0.00</span>
+                        </div>
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="flex items-center gap-1.5 text-slate-600 font-medium">
+                                <i data-lucide="arrow-down-circle" class="w-4 h-4 text-rose-500"></i> Gastos
+                            </span>
+                            <span id="kpi-month-expense" class="font-bold text-rose-600">-$0.00</span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- 2. SECCIÓN DE SISTEMA DE APARTADOS (BOLSILLOS DE AHORRO) -->
+        <section aria-label="Sistema de Apartados" class="space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="layers" class="w-5 h-5 text-indigo-600"></i>
+                        Mis Apartados y Metas de Ahorro
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-500">Separa dinero de tu saldo disponible para proteger tus objetivos financieros.</p>
+                </div>
+                <button onclick="toggleNewPocketForm()" id="btn-toggle-pocket-form" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition self-start sm:self-auto">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    Crear Nuevo Apartado
+                </button>
+            </div>
+
+            <!-- Formulario Desplegable para Crear Nuevo Apartado -->
+            <div id="new-pocket-card" class="hidden bg-white rounded-2xl p-5 sm:p-6 shadow-md border border-indigo-100 transition-all">
+                <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-100">
+                    <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                        <i data-lucide="target" class="w-5 h-5 text-indigo-600"></i>
+                        Configurar Nuevo Apartado
+                    </h3>
+                    <button onclick="toggleNewPocketForm()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                
+                <form id="create-pocket-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+                    <div class="lg:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nombre de la Meta *</label>
+                        <input type="text" id="pocket-name" required maxlength="40" placeholder="Ej. Fondo de Emergencia, Viaje, Laptop..."
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Monto Objetivo ($) *</label>
+                        <input type="number" id="pocket-goal" step="0.01" min="1" required placeholder="5000.00"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Fecha Límite (Opcional)</label>
+                        <input type="date" id="pocket-deadline"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm text-slate-600">
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row lg:flex-col gap-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="text-xs font-semibold text-slate-700">Color:</label>
+                            <div class="flex gap-1.5" id="pocket-color-picker">
+                                <button type="button" data-color="indigo" class="color-opt w-6 h-6 rounded-full bg-indigo-500 ring-2 ring-offset-2 ring-indigo-500"></button>
+                                <button type="button" data-color="emerald" class="color-opt w-6 h-6 rounded-full bg-emerald-500 opacity-70 hover:opacity-100"></button>
+                                <button type="button" data-color="amber" class="color-opt w-6 h-6 rounded-full bg-amber-500 opacity-70 hover:opacity-100"></button>
+                                <button type="button" data-color="rose" class="color-opt w-6 h-6 rounded-full bg-rose-500 opacity-70 hover:opacity-100"></button>
+                                <button type="button" data-color="cyan" class="color-opt w-6 h-6 rounded-full bg-cyan-500 opacity-70 hover:opacity-100"></button>
+                            </div>
+                        </div>
+                        <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition">
+                            Guardar Meta
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Grid de Tarjetas de Apartados -->
+            <div id="pockets-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                <!-- Renderizado dinámico por JS -->
+            </div>
+        </section>
+
+        <!-- 3. SECCIÓN PRINCIPAL INFERIOR: REGISTRO, GRÁFICOS E HISTORIAL -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- Columna Izquierda (5 cols): Formulario de Movimientos + Gráfico Visual -->
+            <div class="lg:col-span-5 space-y-6">
+                
+                <!-- Formulario de Registro de Ingresos / Gastos -->
+                <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/70">
+                    <h2 class="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
+                        <i data-lucide="plus-circle" class="w-5 h-5 text-emerald-600"></i>
+                        Registrar Movimiento
+                    </h2>
+
+                    <form id="transaction-form" class="space-y-4">
+                        <!-- Selector Tipo: Ingreso vs Gasto -->
+                        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+                            <button type="button" id="btn-type-income" onclick="setTransactionType('income')"
+                                class="py-2.5 px-3 rounded-lg text-sm font-bold flex items-center justify-center gap-2 bg-white text-emerald-600 shadow-sm transition">
+                                <i data-lucide="trending-up" class="w-4 h-4"></i> Ingreso
+                            </button>
+                            <button type="button" id="btn-type-expense" onclick="setTransactionType('expense')"
+                                class="py-2.5 px-3 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 transition">
+                                <i data-lucide="trending-down" class="w-4 h-4"></i> Gasto
+                            </button>
+                        </div>
+                        <input type="hidden" id="tx-type" value="income">
+
+                        <!-- Monto y Fecha -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Monto ($) *</label>
+                                <div class="relative">
+                                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">$</span>
+                                    <input type="number" id="tx-amount" step="0.01" min="0.01" required placeholder="0.00"
+                                        class="w-full pl-8 pr-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none text-sm font-bold text-slate-800">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Fecha *</label>
+                                <input type="date" id="tx-date" required
+                                    class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none text-sm text-slate-700">
+                            </div>
+                        </div>
+
+                        <!-- Concepto / Descripción -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Concepto o Descripción *</label>
+                            <input type="text" id="tx-description" required maxlength="60" placeholder="Ej. Pago de quincena, Supermercado..."
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none text-sm">
+                        </div>
+
+                        <!-- Categoría -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Categoría *</label>
+                            <select id="tx-category" required
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none text-sm bg-white text-slate-700">
+                                <!-- Opciones dinámicas según tipo -->
+                            </select>
+                        </div>
+
+                        <!-- Aviso dinámico de saldo disponible cuando es Gasto -->
+                        <div id="expense-balance-hint" class="hidden text-xs bg-rose-50 text-rose-700 px-3 py-2 rounded-xl border border-rose-200/70 flex items-center justify-between">
+                            <span>Saldo disponible actual:</span>
+                            <span id="hint-available-amount" class="font-bold">$0.00</span>
+                        </div>
+
+                        <button type="submit" id="tx-submit-btn"
+                            class="w-full py-3 px-4 rounded-xl text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition flex items-center justify-center gap-2">
+                            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                            Registrar Ingreso
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Tarjeta de Visualización Gráfica -->
+                <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/70">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="pie-chart" class="w-5 h-5 text-indigo-600"></i>
+                            Análisis Visual
+                        </h3>
+                        <div class="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold">
+                            <button type="button" id="chart-tab-expenses" onclick="switchChartMode('expenses')" class="px-2.5 py-1 rounded-md bg-white text-slate-800 shadow-sm transition">
+                                Gastos
+                            </button>
+                            <button type="button" id="chart-tab-distribution" onclick="switchChartMode('distribution')" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">
+                                Ahorro vs Libre
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="relative h-64 w-full flex items-center justify-center">
+                        <canvas id="financeChart"></canvas>
+                        <div id="chart-empty-state" class="hidden text-center text-slate-400 text-sm">
+                            <i data-lucide="bar-chart-2" class="w-10 h-10 mx-auto mb-2 opacity-40"></i>
+                            <p>Sin datos suficientes para graficar</p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Columna Derecha (7 cols): Historial de Movimientos con Filtros -->
+            <div class="lg:col-span-7 bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/70">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="history" class="w-5 h-5 text-slate-700"></i>
+                            Historial de Movimientos
+                        </h2>
+                        <p class="text-xs text-slate-500">Registro detallado de ingresos, gastos y transferencias a apartados</p>
+                    </div>
+                    <span id="history-count-badge" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-600 self-start sm:self-auto">
+                        0 registros
+                    </span>
+                </div>
+
+                <!-- Barra de Búsqueda y Filtros -->
+                <div class="flex flex-col sm:flex-row gap-3 mb-5">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="filter-search" placeholder="Buscar por concepto o categoría..."
+                            class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm">
+                    </div>
+                    <select id="filter-type" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="all">Todos los movimientos</option>
+                        <option value="income">Solo Ingresos (+)</option>
+                        <option value="expense">Solo Gastos (-)</option>
+                        <option value="pocket">Movimientos de Apartados</option>
+                    </select>
+                </div>
+
+                <!-- Lista / Tabla Responsiva de Movimientos -->
+                <div id="transactions-list" class="space-y-2.5 max-h-[650px] overflow-y-auto pr-1">
+                    <!-- Renderizado dinámico por JS -->
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Footer discreto -->
+    <footer class="bg-white border-t border-slate-200/70 py-4 mt-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-slate-500">
+            <p>FinanzaPro — Todos los datos se guardan automáticamente de forma local en tu navegador.</p>
+            <p class="font-medium text-slate-600">Gestión Inteligente de Liquidez y Apartados</p>
+        </div>
+    </footer>
+
+    <!-- Lógica Completa de la Aplicación -->
+    <script>
+        // ==========================================
+        // 1. ESTADO GLOBAL Y CONFIGURACIÓN
+        // ==========================================
+        const STORAGE_KEY = 'finanzapro_state_v1';
+
+        const CATEGORIES = {
+            income: [
+                { id: 'Salario', label: 'Salario / Nómina', icon: 'briefcase' },
+                { id: 'Freelance', label: 'Freelance / Honorarios', icon: 'laptop' },
+                { id: 'Ventas', label: 'Ventas / Negocio', icon: 'shopping-bag' },
+                { id: 'Otros Ingresos', label: 'Otros Ingresos', icon: 'plus-circle' }
+            ],
+            expense: [
+                { id: 'Alimentación', label: 'Alimentación y Súper', icon: 'utensils' },
+                { id: 'Vivienda', label: 'Vivienda y Servicios', icon: 'home' },
+                { id: 'Transporte', label: 'Transporte y Gasolina', icon: 'car' },
+                { id: 'Entretenimiento', label: 'Entretenimiento y Ocio', icon: 'film' },
+                { id: 'Salud', label: 'Salud y Farmacia', icon: 'heart-pulse' },
+                { id: 'Otros Gastos', label: 'Otros Gastos', icon: 'tag' }
+            ]
+        };
+
+        const POCKET_COLORS = {
+            indigo: { bg: 'bg-indigo-50', text: 'text-indigo-600', bar: 'bg-indigo-600', border: 'border-indigo-200' },
+            emerald: { bg: 'bg-emerald-50', text: 'text-emerald-600', bar: 'bg-emerald-500', border: 'border-emerald-200' },
+            amber: { bg: 'bg-amber-50', text: 'text-amber-600', bar: 'bg-amber-500', border: 'border-amber-200' },
+            rose: { bg: 'bg-rose-50', text: 'text-rose-600', bar: 'bg-rose-500', border: 'border-rose-200' },
+            cyan: { bg: 'bg-cyan-50', text: 'text-cyan-600', bar: 'bg-cyan-500', border: 'border-cyan-200' }
+        };
+
+        let appState = {
+            transactions: [], // { id, type: 'income'|'expense'|'pocket_deposit'|'pocket_withdraw', amount, description, category, date, pocketId? }
+            pockets: []       // { id, name, goal, current, color, deadline }
+        };
+
+        let selectedPocketColor = 'indigo';
+        let chartMode = 'expenses'; // 'expenses' | 'distribution'
+        let financeChartInstance = null;
+
+        // ==========================================
+        // 2. UTILIDADES DE FORMATO Y CÁLCULO
+        // ==========================================
+        function formatCurrency(amount) {
+            return new Intl.NumberFormat('es-MX', {
+                style: 'currency',
+                currency: 'USD',
+                minimumFractionDigits: 2
+            }).format(amount || 0);
+        }
+
+        function generateId(prefix = 'id') {
+            return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        }
+
+        function getTodayISO() {
+            const now = new Date();
+            const offset = now.getTimezoneOffset();
+            const local = new Date(now.getTime() - (offset * 60 * 1000));
+            return local.toISOString().split('T')[0];
+        }
+
+        // Cálculo maestro de saldos garantizando integridad contable
+        function calculateBalances() {
+            let totalIncome = 0;
+            let totalExpense = 0;
+
+            appState.transactions.forEach(tx => {
+                if (tx.type === 'income') totalIncome += Number(tx.amount);
+                if (tx.type === 'expense') totalExpense += Number(tx.amount);
+            });
+
+            // El patrimonio total es la diferencia histórica entre ingresos reales y gastos reales
+            const totalBalance = Math.max(0, totalIncome - totalExpense);
+
+            // Total apartado es la suma actual de todos los bolsillos
+            const totalPocketed = appState.pockets.reduce((sum, p) => sum + Number(p.current), 0);
+
+            // Saldo disponible es el patrimonio menos lo que está bloqueado en apartados
+            const availableBalance = Math.max(0, totalBalance - totalPocketed);
+
+            // Cálculo del mes actual
+            const now = new Date();
+            const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            let monthIncome = 0;
+            let monthExpense = 0;
+
+            appState.transactions.forEach(tx => {
+                if (tx.date && tx.date.startsWith(currentYearMonth)) {
+                    if (tx.type === 'income') monthIncome += Number(tx.amount);
+                    if (tx.type === 'expense') monthExpense += Number(tx.amount);
+                }
+            });
+
+            return {
+                totalBalance,
+                availableBalance,
+                totalPocketed,
+                monthIncome,
+                monthExpense
+            };
+        }
+
+        // ==========================================
+        // 3. PERSISTENCIA EN LOCALSTORAGE
+        // ==========================================
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                console.error('Error guardando en localStorage:', e);
+                showToast('No se pudieron guardar los cambios en el navegador', 'error');
+            }
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed.transactions) && Array.isArray(parsed.pockets)) {
+                        appState = parsed;
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.error('Error leyendo localStorage:', e);
+            }
+            // Si es la primera visita, cargar datos de ejemplo iniciales para mejor experiencia
+            seedDemoData(false);
+        }
+
+        function seedDemoData(notify = true) {
+            const today = getTodayISO();
+            const yearMonth = today.slice(0, 7);
+
+            const p1Id = generateId('pocket');
+            const p2Id = generateId('pocket');
+            const p3Id = generateId('pocket');
+
+            appState = {
+                pockets: [
+                    { id: p1Id, name: 'Fondo de Emergencia', goal: 10000, current: 4500, color: 'emerald', deadline: '' },
+                    { id: p2Id, name: 'Laptop de Trabajo', goal: 3200, current: 1850, color: 'indigo', deadline: `${new Date().getFullYear() + 1}-03-15` },
+                    { id: p3Id, name: 'Vacaciones de Verano', goal: 2500, current: 600, color: 'amber', deadline: `${new Date().getFullYear() + 1}-07-01` }
+                ],
+                transactions: [
+                    { id: generateId('tx'), type: 'income', amount: 8500, description: 'Nómina Quincenal', category: 'Salario', date: `${yearMonth}-01` },
+                    { id: generateId('tx'), type: 'income', amount: 2400, description: 'Proyecto Diseño Web', category: 'Freelance', date: `${yearMonth}-05` },
+                    { id: generateId('tx'), type: 'expense', amount: 1450, description: 'Renta Departamento', category: 'Vivienda', date: `${yearMonth}-03` },
+                    { id: generateId('tx'), type: 'expense', amount: 680, description: 'Despensa Semanal', category: 'Alimentación', date: `${yearMonth}-06` },
+                    { id: generateId('tx'), type: 'expense', amount: 320, description: 'Gasolina y Transporte', category: 'Transporte', date: `${yearMonth}-07` },
+                    { id: generateId('tx'), type: 'pocket_deposit', amount: 4500, description: 'Apartado a: Fondo de Emergencia', category: 'Apartado', date: `${yearMonth}-02`, pocketId: p1Id },
+                    { id: generateId('tx'), type: 'pocket_deposit', amount: 1850, description: 'Apartado a: Laptop de Trabajo', category: 'Apartado', date: `${yearMonth}-05`, pocketId: p2Id },
+                    { id: generateId('tx'), type: 'pocket_deposit', amount: 600, description: 'Apartado a: Vacaciones de Verano', category: 'Apartado', date: today, pocketId: p3Id }
+                ]
+            };
+            saveState();
+            renderAll();
+            if (notify) showToast('Datos de ejemplo cargados correctamente', 'success');
+        }
+
+        // ==========================================
+        // 4. NOTIFICACIONES Y MODALES PERSONALIZADOS
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const styles = {
+                success: 'bg-emerald-600 text-white border-emerald-700',
+                error: 'bg-rose-600 text-white border-rose-700',
+                warning: 'bg-amber-500 text-white border-amber-600',
+                info: 'bg-slate-800 text-white border-slate-900'
+            };
+
+            const icons = {
+                success: 'check-circle',
+                error: 'alert-circle',
+                warning: 'alert-triangle',
+                info: 'info'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium transform transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || 'info'}" class="w-5 h-5 shrink-0"></i>
+                <span class="flex-1">${message}</span>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons({ root: toast });
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        function showConfirmModal({ title, message, confirmText = 'Confirmar', isDanger = true, onConfirm }) {
+            const modal = document.getElementById('confirm-modal');
+            const titleEl = document.getElementById('confirm-title');
+            const msgEl = document.getElementById('confirm-message');
+            const okBtn = document.getElementById('confirm-ok-btn');
+            const cancelBtn = document.getElementById('confirm-cancel-btn');
+            const iconBg = document.getElementById('confirm-icon-bg');
+
+            titleEl.textContent = title;
+            msgEl.textContent = message;
+            okBtn.textContent = confirmText;
+
+            if (isDanger) {
+                okBtn.className = 'px-4 py-2.5 rounded-xl text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 shadow-sm transition';
+                iconBg.className = 'p-3 rounded-xl bg-rose-100 text-rose-600';
+            } else {
+                okBtn.className = 'px-4 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition';
+                iconBg.className = 'p-3 rounded-xl bg-indigo-100 text-indigo-600';
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            const cleanup = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                okBtn.onclick = null;
+                cancelBtn.onclick = null;
+            };
+
+            cancelBtn.onclick = cleanup;
+            okBtn.onclick = () => {
+                cleanup();
+                if (onConfirm) onConfirm();
+            };
+        }
+
+        function loadDemoDataPrompt() {
+            showConfirmModal({
+                title: 'Cargar datos de ejemplo',
+                message: 'Esto reemplazará tus registros y apartados actuales con un escenario financiero de demostración. ¿Deseas continuar?',
+                confirmText: 'Sí, cargar ejemplo',
+                isDanger: false,
+                onConfirm: () => seedDemoData(true)
+            });
+        }
+
+        function resetSystemPrompt() {
+            showConfirmModal({
+                title: 'Reiniciar todo el sistema',
+                message: 'Se eliminarán permanentemente todos tus ingresos, gastos y apartados de ahorro. Esta acción no se puede deshacer.',
+                confirmText: 'Borrar todo',
+                isDanger: true,
+                onConfirm: () => {
+                    appState = { transactions: [], pockets: [] };
+                    saveState();
+                    renderAll();
+                    showToast('Sistema reiniciado en cero', 'info');
+                }
+            });
+        }
+
+        // ==========================================
+        // 5. GESTIÓN DE TRANSACCIONES (INGRESOS Y GASTOS)
+        // ==========================================
+        function setTransactionType(type) {
+            document.getElementById('tx-type').value = type;
+            const btnIncome = document.getElementById('btn-type-income');
+            const btnExpense = document.getElementById('btn-type-expense');
+            const submitBtn = document.getElementById('tx-submit-btn');
+            const expenseHint = document.getElementById('expense-balance-hint');
+
+            if (type === 'income') {
+                btnIncome.className = 'py-2.5 px-3 rounded-lg text-sm font-bold flex items-center justify-center gap-2 bg-white text-emerald-600 shadow-sm transition';
+                btnExpense.className = 'py-2.5 px-3 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 transition';
+                submitBtn.className = 'w-full py-3 px-4 rounded-xl text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition flex items-center justify-center gap-2';
+                submitBtn.innerHTML = '<i data-lucide="check-circle-2" class="w-4 h-4"></i> Registrar Ingreso';
+                expenseHint.classList.add('hidden');
+            } else {
+                btnExpense.className = 'py-2.5 px-3 rounded-lg text-sm font-bold flex items-center justify-center gap-2 bg-white text-rose-600 shadow-sm transition';
+                btnIncome.className = 'py-2.5 px-3 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 transition';
+                submitBtn.className = 'w-full py-3 px-4 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-sm transition flex items-center justify-center gap-2';
+                submitBtn.innerHTML = '<i data-lucide="minus-circle" class="w-4 h-4"></i> Registrar Gasto';
+                expenseHint.classList.remove('hidden');
+            }
+
+            populateCategorySelect(type);
+            lucide.createIcons();
+        }
+
+        function populateCategorySelect(type) {
+            const select = document.getElementById('tx-category');
+            select.innerHTML = '';
+            CATEGORIES[type].forEach(cat => {
+                const opt = document.createElement('option');
+                opt.value = cat.id;
+                opt.textContent = cat.label;
+                select.appendChild(opt);
+            });
+        }
+
+        document.getElementById('transaction-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const type = document.getElementById('tx-type').value;
+            const amount = parseFloat(document.getElementById('tx-amount').value);
+            const description = document.getElementById('tx-description').value.trim();
+            const category = document.getElementById('tx-category').value;
+            const date = document.getElementById('tx-date').value;
+
+            if (isNaN(amount) || amount <= 0) {
+                showToast('Ingresa un monto válido mayor a cero', 'error');
+                return;
+            }
+
+            const balances = calculateBalances();
+
+            // Validación crítica: evitar gastos mayores al saldo disponible
+            if (type === 'expense' && amount > balances.availableBalance) {
+                showToast(`Saldo disponible insuficiente (${formatCurrency(balances.availableBalance)}). Libera dinero de un apartado o reduce el gasto.`, 'error');
+                return;
+            }
+
+            const newTx = {
+                id: generateId('tx'),
+                type,
+                amount,
+                description,
+                category,
+                date
+            };
+
+            appState.transactions.unshift(newTx);
+            saveState();
+            renderAll();
+
+            // Limpiar campos del formulario
+            document.getElementById('tx-amount').value = '';
+            document.getElementById('tx-description').value = '';
+            showToast(type === 'income' ? 'Ingreso registrado con éxito' : 'Gasto descontado de tu saldo disponible', 'success');
+        });
+
+        function deleteTransaction(txId) {
+            const tx = appState.transactions.find(t => t.id === txId);
+            if (!tx) return;
+
+            const balances = calculateBalances();
+
+            // Validar reversión si es un ingreso: si al quitarlo el patrimonio queda menor al total apartado
+            if (tx.type === 'income') {
+                const newTotal = balances.totalBalance - tx.amount;
+                if (newTotal < balances.totalPocketed) {
+                    showToast('No puedes eliminar este ingreso porque parte de ese dinero ya está asignado en tus apartados.', 'error');
+                    return;
+                }
+            }
+
+            // Si es un movimiento de apartado, revertir su efecto en el bolsillo correspondiente
+            if (tx.type === 'pocket_deposit' || tx.type === 'pocket_withdraw') {
+                const pocket = appState.pockets.find(p => p.id === tx.pocketId);
+                if (pocket) {
+                    if (tx.type === 'pocket_deposit') {
+                        if (pocket.current < tx.amount) {
+                            showToast('El apartado no tiene saldo suficiente para revertir este abono.', 'error');
+                            return;
+                        }
+                        pocket.current -= tx.amount;
+                    } else if (tx.type === 'pocket_withdraw') {
+                        if (balances.availableBalance < tx.amount) {
+                            showToast('No hay saldo disponible suficiente para devolver este retiro al apartado.', 'error');
+                            return;
+                        }
+                        pocket.current += tx.amount;
+                    }
+                }
+            }
+
+            appState.transactions = appState.transactions.filter(t => t.id !== txId);
+            saveState();
+            renderAll();
+            showToast('Movimiento eliminado y saldos actualizados', 'info');
+        }
+
+        // ==========================================
+        // 6. SISTEMA DE APARTADOS (METAS DE AHORRO)
+        // ==========================================
+        function toggleNewPocketForm() {
+            const card = document.getElementById('new-pocket-card');
+            card.classList.toggle('hidden');
+            if (!card.classList.contains('hidden')) {
+                document.getElementById('pocket-name').focus();
+            }
+        }
+
+        // Selector de color para nuevo apartado
+        document.querySelectorAll('#pocket-color-picker .color-opt').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#pocket-color-picker .color-opt').forEach(b => {
+                    b.classList.remove('ring-2', 'ring-offset-2', 'ring-indigo-500', 'ring-emerald-500', 'ring-amber-500', 'ring-rose-500', 'ring-cyan-500');
+                    b.classList.add('opacity-70');
+                });
+                const color = btn.dataset.color;
+                selectedPocketColor = color;
+                btn.classList.remove('opacity-70');
+                btn.classList.add('ring-2', 'ring-offset-2', `ring-${color}-500`);
+            });
+        });
+
+        document.getElementById('create-pocket-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const name = document.getElementById('pocket-name').value.trim();
+            const goal = parseFloat(document.getElementById('pocket-goal').value);
+            const deadline = document.getElementById('pocket-deadline').value;
+
+            if (!name || isNaN(goal) || goal <= 0) {
+                showToast('Completa correctamente el nombre y objetivo del apartado', 'error');
+                return;
+            }
+
+            const newPocket = {
+                id: generateId('pocket'),
+                name,
+                goal,
+                current: 0,
+                color: selectedPocketColor,
+                deadline
+            };
+
+            appState.pockets.push(newPocket);
+            saveState();
+            renderAll();
+
+            this.reset();
+            toggleNewPocketForm();
+            showToast(`Apartado "${name}" creado. ¡Ya puedes abonarle dinero!`, 'success');
+        });
+
+        // Abrir modal para Abonar o Retirar de un apartado
+        function openPocketModal(pocketId, actionType) {
+            const pocket = appState.pockets.find(p => p.id === pocketId);
+            if (!pocket) return;
+
+            const balances = calculateBalances();
+            const modal = document.getElementById('pocket-action-modal');
+            const titleEl = document.getElementById('pocket-modal-title');
+            const subtitleEl = document.getElementById('pocket-modal-subtitle');
+            const labelEl = document.getElementById('pocket-modal-balance-label');
+            const valueEl = document.getElementById('pocket-modal-balance-value');
+            const submitBtn = document.getElementById('pocket-action-submit');
+            const quickContainer = document.getElementById('quick-amounts-container');
+            const amountInput = document.getElementById('pocket-action-amount');
+
+            document.getElementById('pocket-action-id').value = pocketId;
+            document.getElementById('pocket-action-type').value = actionType;
+            amountInput.value = '';
+            subtitleEl.textContent = pocket.name;
+
+            let maxAllowed = 0;
+
+            if (actionType === 'deposit') {
+                titleEl.textContent = 'Abonar / Apartar Dinero';
+                labelEl.textContent = 'Saldo disponible libre:';
+                maxAllowed = balances.availableBalance;
+                valueEl.textContent = formatCurrency(maxAllowed);
+                valueEl.className = 'font-bold text-emerald-600';
+                submitBtn.textContent = 'Apartar Dinero';
+                submitBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition';
+            } else {
+                titleEl.textContent = 'Retirar / Liberar Dinero';
+                labelEl.textContent = 'Dinero acumulado en este apartado:';
+                maxAllowed = pocket.current;
+                valueEl.textContent = formatCurrency(maxAllowed);
+                valueEl.className = 'font-bold text-indigo-600';
+                submitBtn.textContent = 'Liberar a Disponible';
+                submitBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-amber-600 hover:bg-amber-700 shadow-sm transition';
+            }
+
+            // Generar botones de monto rápido
+            quickContainer.innerHTML = '';
+            const presets = [100, 500, 1000];
+            presets.forEach(val => {
+                if (maxAllowed >= val) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition';
+                    btn.textContent = `+$${val}`;
+                    btn.onclick = () => { amountInput.value = val; };
+                    quickContainer.appendChild(btn);
+                }
+            });
+
+            if (maxAllowed > 0) {
+                const maxBtn = document.createElement('button');
+                maxBtn.type = 'button';
+                maxBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition';
+                maxBtn.textContent = 'Máximo';
+                maxBtn.onclick = () => { amountInput.value = maxAllowed.toFixed(2); };
+                quickContainer.appendChild(maxBtn);
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => amountInput.focus(), 100);
+        }
+
+        function closePocketModal() {
+            const modal = document.getElementById('pocket-action-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        document.getElementById('pocket-action-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const pocketId = document.getElementById('pocket-action-id').value;
+            const actionType = document.getElementById('pocket-action-type').value;
+            const amount = parseFloat(document.getElementById('pocket-action-amount').value);
+
+            const pocket = appState.pockets.find(p => p.id === pocketId);
+            if (!pocket || isNaN(amount) || amount <= 0) {
+                showToast('Ingresa un monto válido', 'error');
+                return;
+            }
+
+            const balances = calculateBalances();
+
+            if (actionType === 'deposit') {
+                if (amount > balances.availableBalance) {
+                    showToast(`No tienes suficiente saldo disponible (${formatCurrency(balances.availableBalance)})`, 'error');
+                    return;
+                }
+                pocket.current += amount;
+                appState.transactions.unshift({
+                    id: generateId('tx'),
+                    type: 'pocket_deposit',
+                    amount,
+                    description: `Apartado a: ${pocket.name}`,
+                    category: 'Apartado',
+                    date: getTodayISO(),
+                    pocketId: pocket.id
+                });
+                showToast(`Has apartado ${formatCurrency(amount)} en "${pocket.name}"`, 'success');
+            } else {
+                if (amount > pocket.current) {
+                    showToast(`El apartado solo tiene ${formatCurrency(pocket.current)} disponibles`, 'error');
+                    return;
+                }
+                pocket.current -= amount;
+                appState.transactions.unshift({
+                    id: generateId('tx'),
+                    type: 'pocket_withdraw',
+                    amount,
+                    description: `Liberado de: ${pocket.name}`,
+                    category: 'Apartado',
+                    date: getTodayISO(),
+                    pocketId: pocket.id
+                });
+                showToast(`Se liberaron ${formatCurrency(amount)} a tu saldo disponible`, 'info');
+            }
+
+            saveState();
+            renderAll();
+            closePocketModal();
+        });
+
+        function deletePocket(pocketId) {
+            const pocket = appState.pockets.find(p => p.id === pocketId);
+            if (!pocket) return;
+
+            const refundMsg = pocket.current > 0
+                ? `Los ${formatCurrency(pocket.current)} acumulados se devolverán automáticamente a tu Saldo Disponible.`
+                : 'Este apartado no tiene fondos acumulados.';
+
+            showConfirmModal({
+                title: `Eliminar "${pocket.name}"`,
+                message: `¿Deseas eliminar este apartado? ${refundMsg}`,
+                confirmText: 'Eliminar Apartado',
+                isDanger: true,
+                onConfirm: () => {
+                    if (pocket.current > 0) {
+                        appState.transactions.unshift({
+                            id: generateId('tx'),
+                            type: 'pocket_withdraw',
+                            amount: pocket.current,
+                            description: `Reembolso por cierre de apartado: ${pocket.name}`,
+                            category: 'Apartado',
+                            date: getTodayISO()
+                        });
+                    }
+                    appState.pockets = appState.pockets.filter(p => p.id !== pocketId);
+                    saveState();
+                    renderAll();
+                    showToast('Apartado eliminado y fondos liberados', 'info');
+                }
+            });
+        }
+
+        // ==========================================
+        // 7. RENDERIZADO DE UI Y GRÁFICOS
+        // ==========================================
+        function renderKPIs() {
+            const balances = calculateBalances();
+
+            document.getElementById('kpi-total-balance').textContent = formatCurrency(balances.totalBalance);
+            document.getElementById('kpi-available-balance').textContent = formatCurrency(balances.availableBalance);
+            document.getElementById('kpi-pocket-balance').textContent = formatCurrency(balances.totalPocketed);
+            document.getElementById('hint-available-amount').textContent = formatCurrency(balances.availableBalance);
+
+            const count = appState.pockets.length;
+            document.getElementById('kpi-pocket-count').textContent = `${count} ${count === 1 ? 'meta de ahorro activa' : 'metas de ahorro activas'}`;
+
+            document.getElementById('kpi-month-income').textContent = `+${formatCurrency(balances.monthIncome)}`;
+            document.getElementById('kpi-month-expense').textContent = `-${formatCurrency(balances.monthExpense)}`;
+
+            const monthName = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(new Date());
+            document.getElementById('kpi-month-label').textContent = monthName;
+        }
+
+        function renderPockets() {
+            const grid = document.getElementById('pockets-grid');
+            grid.innerHTML = '';
+
+            if (appState.pockets.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300">
+                        <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="piggy-bank" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="font-bold text-slate-800 text-base">Aún no tienes apartados de ahorro</h3>
+                        <p class="text-xs sm:text-sm text-slate-500 max-w-md mx-auto mt-1 mb-4">
+                            Crea bolsillos virtuales para separar dinero de tus gastos diarios y alcanzar tus objetivos más rápido.
+                        </p>
+                        <button onclick="toggleNewPocketForm()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Crear mi primer apartado
+                        </button>
+                    </div>
+                `;
+                lucide.createIcons({ root: grid });
+                return;
+            }
+
+            appState.pockets.forEach(pocket => {
+                const theme = POCKET_COLORS[pocket.color] || POCKET_COLORS.indigo;
+                const rawPct = pocket.goal > 0 ? (pocket.current / pocket.goal) * 100 : 0;
+                const clampedPct = Math.min(100, Math.max(0, rawPct));
+                const isCompleted = rawPct >= 100;
+
+                const deadlineHtml = pocket.deadline
+                    ? `<span class="text-[11px] text-slate-400 flex items-center gap-1"><i data-lucide="calendar" class="w-3 h-3"></i> Meta: ${pocket.deadline}</span>`
+                    : `<span class="text-[11px] text-slate-400">Sin fecha límite</span>`;
+
+                const card = document.createElement('div');
+                card.className = `bg-white rounded-2xl p-5 shadow-sm border ${isCompleted ? 'border-emerald-300 ring-1 ring-emerald-200' : 'border-slate-200/80'} flex flex-col justify-between transition hover:shadow-md`;
+                card.innerHTML = `
+                    <div>
+                        <div class="flex justify-between items-start gap-2 mb-3">
+                            <div class="flex items-center gap-3">
+                                <div class="p-2.5 rounded-xl ${theme.bg} ${theme.text}">
+                                    <i data-lucide="${isCompleted ? 'award' : 'piggy-bank'}" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-slate-900 text-base leading-snug">${escapeHtml(pocket.name)}</h3>
+                                    ${deadlineHtml}
+                                </div>
+                            </div>
+                            <button onclick="deletePocket('${pocket.id}')" class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition" title="Eliminar apartado y devolver saldo">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <div class="mt-4 mb-2 flex items-baseline justify-between">
+                            <div>
+                                <span class="text-xl font-extrabold text-slate-900">${formatCurrency(pocket.current)}</span>
+                                <span class="text-xs text-slate-500"> / ${formatCurrency(pocket.goal)}</span>
+                            </div>
+                            <span class="text-xs font-bold px-2 py-0.5 rounded-full ${isCompleted ? 'bg-emerald-100 text-emerald-700' : `${theme.bg} ${theme.text}`}">
+                                ${rawPct.toFixed(0)}%
+                            </span>
+                        </div>
+
+                        <!-- Barra de Progreso Animada -->
+                        <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden mb-5">
+                            <div class="progress-bar-fill h-full rounded-full ${isCompleted ? 'bg-emerald-500' : theme.bar}" style="width: ${clampedPct}%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Botones de Acción del Apartado -->
+                    <div class="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100">
+                        <button onclick="openPocketModal('${pocket.id}', 'deposit')"
+                            class="py-2 px-3 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition flex items-center justify-center gap-1.5 shadow-sm">
+                            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Abonar
+                        </button>
+                        <button onclick="openPocketModal('${pocket.id}', 'withdraw')" ${pocket.current <= 0 ? 'disabled' : ''}
+                            class="py-2 px-3 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-center gap-1.5">
+                            <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i> Retirar
+                        </button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+
+            lucide.createIcons({ root: grid });
+        }
+
+        function renderTransactions() {
+            const list = document.getElementById('transactions-list');
+            const searchQuery = document.getElementById('filter-search').value.toLowerCase().trim();
+            const typeFilter = document.getElementById('filter-type').value;
+
+            const filtered = appState.transactions.filter(tx => {
+                const matchesSearch = tx.description.toLowerCase().includes(searchQuery) ||
+                                      tx.category.toLowerCase().includes(searchQuery);
+                if (!matchesSearch) return false;
+
+                if (typeFilter === 'all') return true;
+                if (typeFilter === 'income') return tx.type === 'income';
+                if (typeFilter === 'expense') return tx.type === 'expense';
+                if (typeFilter === 'pocket') return tx.type === 'pocket_deposit' || tx.type === 'pocket_withdraw';
+                return true;
+            });
+
+            document.getElementById('history-count-badge').textContent = `${filtered.length} ${filtered.length === 1 ? 'registro' : 'registros'}`;
+            list.innerHTML = '';
+
+            if (filtered.length === 0) {
+                list.innerHTML = `
+                    <div class="text-center py-12 px-4 text-slate-400">
+                        <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 opacity-40"></i>
+                        <p class="text-sm font-medium text-slate-500">No se encontraron movimientos</p>
+                        <p class="text-xs mt-1">Registra un ingreso o gasto o ajusta los filtros de búsqueda.</p>
+                    </div>
+                `;
+                lucide.createIcons({ root: list });
+                return;
+            }
+
+            filtered.forEach(tx => {
+                let iconName = 'circle';
+                let badgeStyle = 'bg-slate-100 text-slate-600';
+                let amountStyle = 'text-slate-800';
+                let prefix = '';
+
+                if (tx.type === 'income') {
+                    iconName = 'arrow-down-left';
+                    badgeStyle = 'bg-emerald-50 text-emerald-600';
+                    amountStyle = 'text-emerald-600';
+                    prefix = '+';
+                } else if (tx.type === 'expense') {
+                    iconName = 'arrow-up-right';
+                    badgeStyle = 'bg-rose-50 text-rose-600';
+                    amountStyle = 'text-rose-600';
+                    prefix = '-';
+                } else if (tx.type === 'pocket_deposit') {
+                    iconName = 'lock';
+                    badgeStyle = 'bg-indigo-50 text-indigo-600';
+                    amountStyle = 'text-indigo-600';
+                    prefix = '→ ';
+                } else if (tx.type === 'pocket_withdraw') {
+                    iconName = 'unlock';
+                    badgeStyle = 'bg-amber-50 text-amber-600';
+                    amountStyle = 'text-amber-600';
+                    prefix = '← ';
+                }
+
+                const item = document.createElement('div');
+                item.className = 'flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-100 hover:border-slate-200 hover:bg-slate-50/70 transition group';
+                item.innerHTML = `
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-10 h-10 rounded-xl ${badgeStyle} flex items-center justify-center shrink-0">
+                            <i data-lucide="${iconName}" class="w-5 h-5"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(tx.description)}</p>
+                            <div class="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
+                                <span class="px-2 py-0.5 rounded-md bg-slate-100 font-medium text-slate-600">${escapeHtml(tx.category)}</span>
+                                <span>•</span>
+                                <span>${tx.date}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-3 shrink-0">
+                        <span class="text-sm sm:text-base font-bold ${amountStyle}">${prefix}${formatCurrency(tx.amount)}</span>
+                        <button onclick="deleteTransaction('${tx.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Eliminar registro y revertir saldo">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+
+            lucide.createIcons({ root: list });
+        }
+
+        // ==========================================
+        // 8. VISUALIZACIÓN GRÁFICA (CHART.JS)
+        // ==========================================
+        function switchChartMode(mode) {
+            chartMode = mode;
+            const tabExp = document.getElementById('chart-tab-expenses');
+            const tabDist = document.getElementById('chart-tab-distribution');
+
+            if (mode === 'expenses') {
+                tabExp.className = 'px-2.5 py-1 rounded-md bg-white text-slate-800 shadow-sm transition';
+                tabDist.className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
+            } else {
+                tabDist.className = 'px-2.5 py-1 rounded-md bg-white text-slate-800 shadow-sm transition';
+                tabExp.className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
+            }
+            renderChart();
+        }
+
+        function renderChart() {
+            const canvas = document.getElementById('financeChart');
+            const emptyState = document.getElementById('chart-empty-state');
+
+            if (financeChartInstance) {
+                financeChartInstance.destroy();
+                financeChartInstance = null;
+            }
+
+            let labels = [];
+            let data = [];
+            let colors = [];
+
+            if (chartMode === 'expenses') {
+                const expenseMap = {};
+                appState.transactions
+                    .filter(t => t.type === 'expense')
+                    .forEach(t => {
+                        expenseMap[t.category] = (expenseMap[t.category] || 0) + Number(t.amount);
+                    });
+
+                labels = Object.keys(expenseMap);
+                data = Object.values(expenseMap);
+                colors = ['#f43f5e', '#fb923c', '#eab308', '#8b5cf6', '#06b6d4', '#64748b'];
+            } else {
+                const balances = calculateBalances();
+                if (balances.availableBalance > 0 || balances.totalPocketed > 0) {
+                    labels = ['Saldo Disponible', 'Total Apartado'];
+                    data = [balances.availableBalance, balances.totalPocketed];
+                    colors = ['#10b981', '#4f46e5'];
+                }
+            }
+
+            if (data.length === 0 || data.every(v => v <= 0)) {
+                canvas.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            canvas.classList.remove('hidden');
+            emptyState.classList.add('hidden');
+
+            financeChartInstance = new Chart(canvas.getContext('2d'), {
+                type: 'doughnut',
+                data: {
+                    labels,
+                    datasets: [{
+                        data,
+                        backgroundColor: colors,
+                        borderWidth: 2,
+                        borderColor: '#ffffff',
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '66%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                usePointStyle: true,
+                                padding: 14,
+                                font: { family: 'Inter', size: 11, weight: '600' }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) {
+                                    return ` ${ctx.label}: ${formatCurrency(ctx.raw)}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function renderAll() {
+            renderKPIs();
+            renderPockets();
+            renderTransactions();
+            renderChart();
+        }
+
+        // ==========================================
+        // 9. INICIALIZACIÓN DE LA APLICACIÓN
+        // ==========================================
+        document.getElementById('filter-search').addEventListener('input', renderTransactions);
+        document.getElementById('filter-type').addEventListener('change', renderTransactions);
+
+        window.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('tx-date').value = getTodayISO();
+            setTransactionType('income');
+            loadState();
+            renderAll();
+            lucide.createIcons();
+        });
+    </script>
+</body>
+</html>
